@@ -1,73 +1,36 @@
-apiVersion: audit.k8s.io/v1 # This is required.
+apiVersion: audit.k8s.io/v1
 kind: Policy
-
-# Prevent requests in the RequestReceived stage from generating audit events.
 omitStages:
   - "RequestReceived"
 
 rules:
+  # Sensitive / high-risk verbs from any user
   - level: RequestResponse
-    user: ""
-    verbs: ["exec", "attach", "port-forward", "create", "apply", "delete", "edit", "proxy", "run", "scale", "expose", "rollout", "config", "label", "annotate"]
+    verbs: ["exec", "attach", "port-forward", "proxy"]
+    # maybe leave out user filter, to catch everyone
 
-#  - level: RequestResponse
-#    resources:
-#    - group: "" # core API group
-#      resources: ["pods", "services", "configmaps", "secrets", "deployments", "statefulsets", "ingresses", "jobs", "cronjobs"]
+  # Changes to deployment / service / configmaps etc – metadata at least
+  - level: Metadata
+    resources:
+      - group: "apps"
+        resources: ["deployments", "statefulsets"]
+      - group: ""
+        resources: ["services", "configmaps", "secrets"]
 
-  # Log pod changes at RequestResponse level
-  - level: None
+  # Pod-level events: maybe avoid pods/log, pods/status noise
+  - level: Metadata
     resources:
-    - group: ""
-      resources: ["pods"]
-  # Log "pods/log", "pods/status" at Metadata level
-  - level: None
-    resources:
-    - group: ""
-      resources: ["pods/log", "pods/status"]
-  # Exclude logging requests to a configmap called "controller-config"
-  - level: None
-    resources:
-    - group: ""
-      resources: ["configmaps"]
-      resourceNames: ["controller-config"]
-  # Don't log watch requests by the "system:kube-proxy" on endpoints or services
+      - group: ""
+        resources: ["pods"]
+
   - level: None
     users: ["system:kube-proxy"]
     verbs: ["watch"]
     resources:
-    - group: "" # core API group
-      resources: ["endpoints", "services"]
-  # Log deployment changes at RequestResponse level
-  - level: None
-    resources:
-    - group: ""
-      resources: ["deployments"]
-  # Log service changes at metadata level
-  - level: None
-    resources:
-    - group: ""
-      resources: ["services"]
-  # Log the request body of configmap changes in the kube-system namespace.
-  - level: None
-    resources:
-    - group: "" # core API group
-      resources: ["configmaps"]
-    # You can use an empty string [""] to select resources not associated with a namespace.
-    namespaces: ["kube-system"]
-  # Log configmap and secret changes in all other namespaces at the Metadata level.
-  - level: None
-    resources:
-    - group: "" # core API group
-      resources: ["secrets", "configmaps"]
-  # Log all other resources in core and extensions at the Request level.
-  - level: None
-    resources:
-    - group: "" # core API group
-    - group: "extensions" # Version of group should NOT be included.
-  # A wild-card rule to log all other requests at the Metadata level.
-  - level: None
-    # Long-running requests like watches that fall under this rule will not
-    # generate an audit event in RequestReceived.
+      - group: ""
+        resources: ["endpoints", "services"]
+
+  # Fallback: everything else at Metadata
+  - level: Metadata
     omitStages:
       - "RequestReceived"
